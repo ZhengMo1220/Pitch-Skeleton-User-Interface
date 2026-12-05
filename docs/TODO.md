@@ -13,11 +13,51 @@
 
 **更新時間**：2026-11-15
 
+> 以下四段是同學 ChocoLa-1484 在 update 分支寫的交接（2026-12-03～12-05），在 PR #7 合併之後。
+
+**新安裝包與自動下載（2026-12-05，使用者決定）**
+- 使用者決定：所有電腦仍下載含 Spinnaker 的完整安裝包，不拆成兩份；雲端改成「知道連結的任何人」可下載。
+- 新安裝包 `Pitcher_安裝包_20261205.zip`，1.27 GB，SHA-256 `d8adf55d…2fa5`。檔案放在 zip 最上層，共三部分：
+  - `安裝順序.txt`。
+  - `01_Spinnaker_4.0.0.116\`：學姊整理的 5 個安裝檔加 cp38 wheel，來源是 `D:\學姊東東\Spinnaker_4.0.0.116_Install`，wheel 的 SHA-256 與本機已安裝的相同。
+  - `02_模型權重_Db_pretrain\`：
+    - `epoch_210.pth`：使用者決定放 1.18 GB 原檔（含 688 MB AdamW optimizer 狀態，可接續訓練）。只留 `state_dict` 與 `meta` 可縮到 344 MB，mmpose 載入後 151 個張量逐位元相同，但不採用。
+    - `yolo26m.pt`。
+    - `yolov8_s`。
+- 用 Windows 檔案總管的 zip 處理（等同「解壓縮全部」）解開，中文檔名正確，9 個檔案與來源逐一比對 SHA-256 相同。
+- 拿掉的權重：yolov7_x、yolov8_x、mot17_sbs_S50（ReID 沒啟用，程式也不從 `Db\pretrain` 讀它）。拿掉的 Spinnaker 檔案：VCRedist、說明文件、範例、GigE。
+- `install.bat` 第 5 步：專案旁沒有 `Pitcher_*` 資料夾、又缺 `epoch_210.pth` 或 PySpin 時，執行 `Src/tools/fetch_install_package.py`。
+  - 它依 `environment/install_package.txt` 用 gdown 下載，比對大小與 SHA-256，解壓縮到專案旁。
+  - 下載失敗且缺骨架模型時不寫狀態檔，下次啟動重試；連結未設定（exit 2）時略過。
+- 驗證：
+  - 單元測試 8 項。
+  - 真實 zip 走完下載後流程（下載以複製代替）。
+  - 假 conda/python 沙盒 37 項，含中文資料夾名，以及含空白與括號的路徑。
+- **待辦**：
+  - 已完成：使用者上傳並設定分享，連結已填進 `install_package.txt`，README 的雲端連結也改指向該檔案；實際用 gdown 下載 1.27 GB、比對 SHA-256、解壓縮成功（2026-12-05）。
+  - 雲端資料夾裡的舊 3 GB 安裝包是否移除，由使用者決定；新安裝包已含同一個 1.18 GB `epoch_210.pth`。
+
+**人物偵測器預設改回 YOLO26m（2026-12-05，使用者決定）**
+- 使用者要求預設改回 YOLO26m，上游也一起使用，取代 PR #7 合併時「維持 YOLOv8s」的決定。
+- 改了這些地方：
+  - `person_detector.DEFAULT_DETECTOR = 'yolo26m'`。
+  - 鎖定檔加回 `ultralytics==8.4.202`、`ultralytics-thop==2.2.5`。
+  - install.bat 在 `Db\pretrain\yolo26m.pt` 不存在時，用 ultralytics 從 GitHub release v8.4.0 下載。實測下載的檔案與本機原有的 MD5 相同。install.bat 的權重檢查也改成 yolo26m.pt。
+- 沒指定偵測器、但缺 yolo26m.pt 或 ultralytics 時，程式改用 YOLOv8s 並印出提示，避免沒網路的電腦開不了分析。有用參數或 `PITCH_DETECTOR` 指定時不會改用。
+- 仍未在實驗室主機比較 YOLO26m 與 YOLOv8s 的骨架與關鍵幀差異。
+
+**start.bat 自動安裝（2026-12-05）**
+- 使用者要求雙擊 start.bat 時自動安裝套件。三個啟動檔隱藏視窗前先跑 `install.bat --ensure`：比對 `environment/install_state.txt`（不進 git）記下的 install.bat、requirements-lock.txt、conda_explicit.txt 的 MD5 與環境資料夾，沒變就直接啟動（約 0.2 s），否則在同一視窗完整安裝，成功才寫狀態檔。另有 `--check`（只回報）。
+- 順便修正既有問題：專案路徑含括號且旁邊有 Pitcher_* 安裝包時，install.bat 的括號區塊會語法錯誤。
+- 以假的 conda／python.exe 沙盒驗證 24 項（首次建立、未變跳過、鎖定檔或 install.bat 變更重裝、匯入失敗不寫狀態、環境刪除重建、start.bat 先裝再隱藏啟動），一般路徑與含空白括號路徑都通過。未在使用者的 Pitcher 環境實跑：本機 kwarray、ninja、protobuf、timm、tzdata、wcwidth 比鎖定檔新一個小版號，第一次 start.bat 會照鎖定檔降版。
+
+**木框 ArUco 角點檢查（2026-12-03）**
+- 自動偵測原本就有（拍照、匯入、重新偵測按鈕、幾何視窗）。以 NCKU 內參合成影像模擬發現：黑框外沒有白邊時 ID 仍能解碼，但角點偏 7–25 px 並被當成已辨識。`wood_frame_aruco.corner_check` 沿四邊量明暗交界，沒有白邊（no_margin）或偏離 > 2 px（misaligned）就不填點、提示補拍或手動標記，角點存 `rejected_points`。模擬中擋下 40/41 個偏差 > 3 px 的角點，誤擋約 2%。尚無實拍木框照片可驗證。
 **【PR #7 合併（2026-11-15，使用者同意）】**
 - 同學 ChocoLa-1484 的 PR #7（12 個 commit，基於當時 main，無舊歷史、無衝突）：FLIR 1–5 台獨立預覽、左右投相機設定、木框 ArUco 與形狀校正、棋盤預設 8×7／100 mm、骨架效能與 UI 主題、YOLO26 偵測器選項、bat 隱藏視窗並寫 `Db\Logs`、GH3 YAML 高度 1084→1080。
 - 合併時調整：(1) 不收 45 MB 簡報 `docs/Proj_Sports_Bullpen_..._楊乃諺.pptx`（公開 repo，原檔仍在 PR 分支）；(2) 新文件併入既有文件：`FIRST_SITE_CALIBRATION.md` → CALIBRATION.md 第 9 節，`FLIR_PREVIEW.md`、`PERFORMANCE_UI_20261030.md` → DEVELOPMENT.md 最後兩節；(3) 本區塊順序還原，PR 刪掉的 PR #6 紀錄補回；(4) **人物偵測器預設維持 YOLOv8s**（使用者選擇），YOLO26 為選用，`ultralytics` 不放進鎖定檔（維持與實驗室環境一致），README 寫明另外安裝方式。
 - 驗證（2026-11-15，使用者筆電）：此機沒有 Pitcher 環境與 Db，改用版本相近的 `Skeleton` 環境（Python 3.8.20、torch 2.0.1+cu118、mmpose 1.3.1；無 mmyolo），PySpin 用只供測試的假模組（此機 SDK 為 4.2，沒有 cp38 wheel）。逐檔獨立程序：main 基準 24 檔 218 項全過；合併後 30 檔 293 項全過（`test_video_3d_replay` 跳過 1 項，main 相同）。`test_pitch_hand_ui` 當時需要 `Db\Record` 存在（暫建空資料夾測完已刪除），已由 P1-013 修正；修正後不建 Db，30 檔 294 項全過。
-- **待辦**：實驗室主機（Pitcher 環境、真 PySpin）再跑一次全部測試並開主程式；YAML 1080 之後的新錄影與 1080 內參尺寸一致，舊 1084 錄影仍需對應舊內參；YOLO26 與 YOLOv8s 實機比較後再決定是否換預設。
+- **待辦**：實驗室主機（Pitcher 環境、真 PySpin）再跑一次全部測試並開主程式；YAML 1080 之後的新錄影與 1080 內參尺寸一致，舊 1084 錄影仍需對應舊內參；YOLO26 與 YOLOv8s 實機比較後再決定是否換預設（2026-12-05 使用者已決定改回 YOLO26m，見上方）。
 
 > 以下到 PR #6 紀錄之前，是同學在 PR #7 中寫的交接原文（2026-10-28～11-05），文件連結已改為合併後的位置。
 
@@ -390,7 +430,7 @@
 - **登記日期**：2026-10-07（使用者實機錄影後開 3D 分頁時發現）
 - **狀態**：`FIXED`（2026-10-07，commit 2b1d1bc；以實際錄影資料夾測過檔案搜尋，待使用者在 GUI 確認）
 - **優先序**：高（3D 分頁無法開啟新錄影，也擋住校正快照的實機驗證）
-- **症狀**：`FileNotFoundError: ...\CS_20261007_1811_Pitcher01_P01_BRandRapsodo.json`，接著 `reset()` 中 `self.viewer3d.reset()` 報 `'NoneType' object has no attribute 'reset'`。
+- **症狀**：`FileNotFoundError: ...\CS_20261007_1811_<選手資料夾>_P01_BRandRapsodo.json`，接著 `reset()` 中 `self.viewer3d.reset()` 報 `'NoneType' object has no attribute 'reset'`。
 - **成因**：2D 分頁（`pitch_widget.py`）把球離手資料存成 **`CF_`**`..._BRandRapsodo.json`，3D 分頁（`video_widget_2.py:495`）卻用 `video_name_2`（**`CS_`**）組檔名，且 `display_roi_from_json` 沒有檔案存在檢查。第一次崩潰使 `viewer3d` 停在 `None`，之後的 `reset()` 再崩潰。`Db\Record` 內所有既有的 BRandRapsodo 檔皆為 `CF_` 開頭。非本輪校正修改造成（該行來自 234609e 前人程式碼）。`video_widget_compare.py:650,651,696` 有相同寫法。
 - **建議修正**：先找 `CF_`、再找 `CS_`（與 `pitch_widget.py:2073` 一致），都沒有就略過 ROI 顯示；`reset()` 對 `viewer3d is None` 防呆。
 
@@ -408,12 +448,12 @@
 ### [P1-009] 2026-05-05 錄影的 3D 使用了相機移動前的 F
 
 - **登記日期**：2026-10-12
-- **狀態**：已修正（2026-10-12，使用者同意）：本機 `Db\Record\20260505_Pitcher01～03` 共 30 個錄影資料夾已寫入 `calibration.json`；程式預設值與學姊雲端原始資料未改。
+- **狀態**：已修正（2026-10-12，使用者同意）：本機 `Db\Record\NCKU_Bullpen\20260505\UnNamed01～03` 共 30 個錄影資料夾已寫入 `calibration.json`；程式預設值與學姊雲端原始資料未改。
 - **症狀**：`video_widget_2.py` 內建的預設 F（標註 `#0505`）與 5/5 錄影的相機擺位不符；沒有 `calibration.json` 的舊錄影在 3D 分頁都使用這組 F。
 - **查證**（校正照片 `N:\Bullpen_Data\TSG\Pitcher\TSGBullpen_Calibrate_Picture\`，20 對、每對 6 個手點）：
   - 照片分兩次拍：01–10 約 11:27、11–20 約 13:21。兩次之間 cs 相機背景位移約 290 px、cf 約 5–10 px（SIFT 背景單應比對），是兩種擺位。
   - 程式 F 依程式慣例（`E = K_Rᵀ F K_L`，L＝側面）換算後，在 01–10 手點上對極誤差中位數 1.6 px（吻合），在 11–20 上 54.7 px（不吻合）。
-  - 5/5 的 Pitcher01～03 錄影（13:45–14:09）背景與 11–20 吻合（1–3 px），與 01–10 差約 300 px → 錄影是在相機移動後拍的，卻用了移動前的 F。
+  - 5/5 的 UnNamed01～03 錄影（13:45–14:09）背景與 11–20 吻合（1–3 px），與 01–10 差約 300 px → 錄影是在相機移動後拍的，卻用了移動前的 F。
   - `fundamental matrix.txt`（內點 22/120）是兩次擺位的照片混在一起算的，也不能用。
 - **修正方式**：用 11–20 的手點重算 F（樣本內 1.27 px、留一對交叉驗證 1.71 px），以 `calibration.json` 校正快照寫入 5/5 錄影資料夾（只動本機 `Db\Record` 工作複本，不改學姊雲端原始資料、不改程式預設值）。
 - **修正後檢查**（7 筆有兩視角骨架的錄影）：2D 骨架點對 F 的對極誤差中位數 55.8 px → 14.6 px；3D 骨架內部形狀與關節角度變化很小（手肘、膝蓋角度差中位數 0.65°、90% 2.2°），影響主要在骨架整體方位。兩視角影格錯開 0 格時誤差最小，同步正常。
@@ -487,12 +527,12 @@
 - `cv_control_compare.py` 有同樣的寫死 30 幀，但沒有任何程式 import 它，未修改
 - **進度（2026-10-08）**：
   - 實測相機上限（scratchpad `measure_fps.py`）：只取像 179.5、取像+轉色 179.4、取像+轉色+複製彩色 172.0 FPS → 存原始 Bayer 可錄滿
-  - **已完成全幀率錄影**（commit「Add optional full-rate (179 FPS) auto recording」）：2D 分頁「相機設定」新增「錄影幀率」選單（預設 60）；179 模式由擷取執行緒保留每一幀原始 Bayer（預錄 135 幀），寫檔時轉彩色；停止條件改為顯示幀數（兩模式皆約 2.25 秒）。真相機測試：60 模式 180 幀；179 模式 541 幀 @ 179.3 FPS，顏色一致。使用者在主程式實錄 `Db\Record\20261008_Pitcher01\20261008_2249_P01`：530 幀 @ 179，寫檔約 15 秒
+  - **已完成全幀率錄影**（commit「Add optional full-rate (179 FPS) auto recording」）：2D 分頁「相機設定」新增「錄影幀率」選單（預設 60）；179 模式由擷取執行緒保留每一幀原始 Bayer（預錄 135 幀），寫檔時轉彩色；停止條件改為顯示幀數（兩模式皆約 2.25 秒）。真相機測試：60 模式 180 幀；179 模式 541 幀 @ 179.3 FPS，顏色一致。使用者在主程式實錄 `Db\Record\<場地代碼>\20261008\<選手資料夾>\20261008_2249_P01`（Db 改版後已不在本機）：530 幀 @ 179，寫檔約 15 秒
   - 60 模式算出 62.2 FPS（理論 59.7），推測為 Qt 訊號佇列延遲造成計時誤差，影響小，未處理
   - **未完成**：(1) `analyze_3d.py` dt 寫死 0.014 改讀影片 FPS —— **使用者決定暫緩**（目前不用 3D）。影響：速度顯示變正確，但 `video_widget_2._detect_foot_contact` 的「腳踝速度 ≤ 3.0 m/s」門檻是在偏高 19% 的速度下調的，改 dt 時要一併驗證門檻；179 FPS 影片在改之前速度只有實際約 4 成；(2) 播放時「正面/側面錯開 2 幀」（`pitch_widget.py` 雙影片模式 `frame_offset=2`、`video_widget_2.py` `setFrameOffset(-2)`）是否正確**尚未查明**：錄影是成對寫入、硬體同步，理論上應為 0。20261008_2249_P01 只有緩慢手部動作，互相關在 ±8 幀內無明顯峰值，無法判定；需重錄瞬間事件（拍手、球落地、敲桌）再分析。**不要直接把 2 乘以 3**
     - 2026-10-08 再測：`20261008_2258_P02`（60 FPS）手碰滑鼠，兩台**同在第 26 幀**接觸 → 幀差約 0（±1），支持「錯開 2 幀是錯的」。`20261008_2303_P01`（179 FPS）無瞬間事件，無法判定
     - 179 FPS 影片每約 3 幀有明暗起伏，推測為室內燈光 120 Hz 閃爍（179−120≈59 Hz），會干擾以影格差為基礎的自動分析
-    - 牛棚資料（`N:\Bullpen_Data\Ncku\Baseball_pitcher_data\NckuBullpen_20261008_pitcher_videos\Record\`，60 FPS，CF 為正面、CS 為投手後方）`20261008_Pitcher02\20261008_1050_P02`：兩台**同在第 121 幀手臂伸直**、122 幀正面可見球離手 → 幀差約 0。與實驗室結果一致
+    - 牛棚資料（原始檔在 `N:\Bullpen_Data\Ncku\Baseball_pitcher_data\NckuBullpen_20261008_pitcher_videos\`，60 FPS，CF 為正面、CS 為投手後方）`Db\Record\NCKU_Bullpen\20261008\UnNamed02\20261008_1050_P02`：兩台**同在第 121 幀手臂伸直**、122 幀正面可見球離手 → 幀差約 0。與實驗室結果一致
     - **交接文件《交接程式操作文件_Ui_20260828》第 154 段只寫「雙影片預設 offset 為 2；單影片 offset 為 0」，沒有說明原因**；程式註解為「補償相機延遲」；git 歷史無紀錄（隨 2026-08-19 補存前人程式一起進來）
     - **推論的根本原因（未驗證）**：`FlirCameraSystem.get_grayscale_image` 在第一次取像時才 `BeginAcquisition`，`DualFlirSystem.get_grayscale_images` 先取正面再取側面 → 正面（自由拍攝、送觸發）先開始，側面（等觸發）較晚就緒，錯過的觸發讓正面暫存區多出 K 張，之後永久錯位 K 張，且 **K 每次開相機可能不同**。另外取像失敗時只重啟該台相機的擷取（line ~105），也可能中途改變錯位
     - **驗證方法**：scratchpad `startup_offset.py`（照主程式方式開相機 5 次，讀前 6 對 FrameID 比對）。2026-10-08 使用者已無接相機，待下次在實驗室執行

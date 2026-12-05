@@ -19,9 +19,43 @@
 | 作業系統 | Windows 10/11 64-bit |
 | 顯示卡 | NVIDIA，驅動版本 **≥ 520**（需支援 CUDA 11.8）。實驗室為 RTX 4090／驅動 560.94。**RTX 50 系列不支援**此環境 |
 | 軟體 | [Anaconda](https://www.anaconda.com/download)、[Git](https://git-scm.com/)、[Visual Studio 2022 Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)（勾選「使用 C++ 的桌面開發」，部分套件需現場編譯） |
-| 不在 git 裡的檔案 | **模型權重**與 **Spinnaker SDK** 打包為 `Pitcher_筆電安裝包.zip`（約 3 GB），從[雲端硬碟](https://drive.google.com/drive/folders/118_mVMTLW6fZl6LcJljtjAKD-0s6X4_6?usp=sharing)下載（需維護者授權）。解壓縮後內含 `安裝順序.txt`、`01_Spinnaker_4.0.0.116\`、`02_模型權重_Db_pretrain\` |
+| 不在 git 裡的檔案 | **模型權重**與 **Spinnaker SDK** 打包為 `Pitcher_安裝包_20261205.zip`（約 1.3 GB），放在[雲端硬碟](https://drive.google.com/file/d/1GrrHSHjA5Kr_JK4-HoRQ3q5z9PkIpPyB/view?usp=sharing)，知道連結的人都能下載。解壓縮後內含 `安裝順序.txt`、`01_Spinnaker_4.0.0.116\`、`02_模型權重_Db_pretrain\`。`start.bat` 第一次啟動時會自動下載 |
 
 CUDA Toolkit 不必另外安裝：PyTorch 與 mmcv 使用的是自帶 CUDA 11.8 的預編譯版本。
+
+### 自動安裝：雙擊 `start.bat`
+
+裝好 Anaconda、Build Tools，並 `git clone` 取得程式碼後：
+
+1. 雙擊專案根目錄的 `start.bat`。第一次啟動時，命令視窗會先自動安裝全部套件。專案旁邊沒有安裝包時，會從雲端下載 `Pitcher_安裝包_20261205.zip`，解壓縮到**專案資料夾旁邊**（例如 `C:\Workspace\Pitch-Skeleton-User-Interface` 旁邊的 `C:\Workspace\Pitcher_安裝包_20261205`），再複製模型權重、安裝 PySpin。裝完直接開啟主程式。建立環境要下載數 GB，可能需要數十分鐘；安裝失敗時視窗會停在出錯的步驟。
+2. 依第 5 節 a、b，以系統管理員身分安裝安裝包裡的 Spinnaker，並**重新開機**。這一步需要管理員權限和重開機，無法自動完成；裝好之前程式可以開，但不能用相機。
+
+也可以先自己從雲端下載安裝包，解壓縮到專案資料夾旁邊並保留 `Pitcher_` 開頭的資料夾名稱，先裝 Spinnaker 再雙擊 `start.bat`，就不會再下載一次。下載失敗（例如沒有網路）而缺骨架模型時，下次啟動會再試。安裝包的雲端連結、大小與 SHA-256 記在 `environment\install_package.txt`，換新安裝包時要一起更新。
+
+之後每次啟動只會花不到一秒，檢查環境是否已照目前的套件清單裝好；已裝好就直接開程式。`git pull` 後如果 `install.bat` 或 `environment\` 裡的套件清單有變，或 Pitcher 環境被刪掉，下次啟動會自動重裝。`start_calibrate.bat`、`start_flir_preview.bat` 也一樣。
+
+安裝包放在別的地方時，把安裝包資料夾**拖曳到 `install.bat` 上**手動安裝一次即可，之後再用 `start.bat` 啟動。
+
+安裝流程（`install.bat`）會依序：
+
+1. 建立 `Pitcher` 環境。已存在就沿用，所以可以重複執行來修復環境。
+2. 安裝鎖定版本的 pip 套件與 `cython_bbox`。
+3. 安裝三個 OpenMMLab 子專案。
+4. 安裝 `pypinyin`，讓選手名冊能把中文名自動轉成英文名字。
+5. 專案旁邊沒有安裝包、又缺骨架模型或 PySpin 時，從雲端下載安裝包並解壓縮到專案旁邊。接著把模型權重複製到 `Db\pretrain\`（只複製較新的檔案）；仍沒有預設人物偵測器 `yolo26m.pt` 時，會另外下載。
+6. 安裝 PySpin，最後檢查環境是否可用。
+
+全部完成會顯示 `torch 2.0.1+cu118 CUDA True mmcv 2.0.1`，並把這次安裝的環境位置和套件清單的雜湊值記在 `environment\install_state.txt`（不進 git），啟動時就是比對這個檔案。缺 PySpin 或模型權重只會顯示警告，不會擋住啟動；之後再執行一次 `install.bat`（會重新下載），或把安裝包拖到 `install.bat` 上補裝即可。
+
+| 指令 | 用途 |
+|---|---|
+| `install.bat` | 安裝或修復環境，完成後停住讓你看結果 |
+| `install.bat "<安裝包資料夾>"` | 同上，並從指定的安裝包複製模型權重、安裝 PySpin |
+| `install.bat --ensure` | 啟動檔使用：需要時才安裝，成功不停住 |
+| `install.bat --check` | 只檢查是否需要安裝（結束碼 0＝已是最新、1＝需要安裝），不安裝任何東西 |
+| `install.bat --verify` | 只測試環境能否匯入 torch、mmcv、mmpose 等套件 |
+
+想手動安裝或排查問題時，照下面第 1–6 節逐步執行，內容與 `install.bat` 相同。
 
 ### 1. 取得程式碼與模型權重
 
@@ -29,25 +63,25 @@ CUDA Toolkit 不必另外安裝：PyTorch 與 mmcv 使用的是自帶 CUDA 11.8 
 git clone https://github.com/ZhengMo1220/Pitch-Skeleton-User-Interface.git
 ```
 
-把安裝包 `02_模型權重_Db_pretrain\` 裡的 `.pth` 檔全部複製到 `Db\pretrain\`：
+從[雲端硬碟](https://drive.google.com/file/d/1GrrHSHjA5Kr_JK4-HoRQ3q5z9PkIpPyB/view?usp=sharing)下載安裝包，把 `02_模型權重_Db_pretrain\` 裡的三個權重檔複製到 `Db\pretrain\`：
 
 ```
 Db\pretrain\
 ├─ epoch_210.pth                                                   ← 骨架模型（程式預設使用）
-├─ yolov8_s_syncbn_fast_8xb16-500e_coco_20230117_180101-5aa5f0f1.pth ← 人物偵測（程式預設使用）
-└─ 其他 .pth（備用模型）
+├─ yolo26m.pt                                                      ← 人物偵測（程式預設使用）
+└─ yolov8_s_syncbn_fast_8xb16-500e_coco_20230117_180101-5aa5f0f1.pth ← 人物偵測（備用）
 ```
 
-人物偵測器預設為 YOLOv8s。另可試用 YOLO26（`yolo26m`／`yolo26l`／`yolo26x`），尚未與 YOLOv8s 實機比較，**不在安裝包與鎖定檔中**，需要時另外安裝：
+安裝包裡的 `epoch_210.pth`（1.18 GB）是訓練存下的原檔，含 optimizer 狀態，可以接續訓練。舊安裝包另外附的 `yolov7_x`、`yolov8_x`、`mot17_sbs_S50` 等權重，程式都沒有用到。
+
+人物偵測器預設為 YOLO26m，所需的 `ultralytics` 套件已在鎖定檔中。舊安裝包裡沒有 `yolo26m.pt`，`install.bat` 會自動下載。手動安裝的話，等第 3 節裝好套件後，在專案資料夾執行：
 
 ```
 conda activate Pitcher
-pip install --no-deps ultralytics==8.4.202 ultralytics-thop==2.2.5
-cd Db\pretrain
-python -c "from ultralytics import YOLO; YOLO('yolo26m.pt')"
+python -c "from ultralytics.utils.downloads import attempt_download_asset as get; get('Db/pretrain/yolo26m.pt')"
 ```
 
-再於啟動前設定環境變數，例如 `set PITCH_DETECTOR=yolo26m`；對照表在 `Src/pose/person_detector.py`。
+缺 `yolo26m.pt` 或 `ultralytics` 時，程式會改用 YOLOv8s，並在記錄裡提示。要固定使用某個偵測器，在啟動前設定環境變數，例如 `set PITCH_DETECTOR=yolov8s`。也可以設成 `yolo26l` 或 `yolo26x`，但權重要自己放進 `Db\pretrain\`。對照表在 `Src/pose/person_detector.py`。
 
 ### 2. 建立 conda 環境
 
@@ -63,7 +97,10 @@ conda activate Pitcher
 ```
 pip install --no-deps -r environment\requirements-lock.txt
 pip install --no-build-isolation cython_bbox==0.1.5
+pip install --no-deps "pypinyin>=0.44"
 ```
+
+`pypinyin` 是選用套件，只用來把名冊的中文名自動轉成英文名字；沒裝時英文名字要自己輸入。
 
 > **一定要加 `--no-deps`**：照清單原樣安裝才會與實驗室環境一致。實驗室環境有兩處刻意保留的版本不一致（刻意不裝 `opencv-python-headless`，因為它會蓋掉有視窗功能的 opencv；`protobuf` 比 onnx 要求的低一版但可正常運作），讓 pip 自動解析依賴會直接報錯中止。
 
@@ -85,11 +122,11 @@ cd ..\..
 
 a. 關閉所有相機程式、拔除相機，以系統管理員身分**依序**安裝安裝包 `01_Spinnaker_4.0.0.116\` 內的檔案：
 
-`TeledyneCommonComponentsSetup.exe` → `VCRedist_v140_x64.msi` → `Spinnaker_GenICam_v140_x64.msi` → `Spinnaker_Binaries_v140_x64.msi` → `Spinnaker_GenTL_v140_x64.msi` → `Spinnaker_Drivers_x64.msi`
+`TeledyneCommonComponentsSetup.exe` → `Spinnaker_GenICam_v140_x64.msi` → `Spinnaker_Binaries_v140_x64.msi` → `Spinnaker_GenTL_v140_x64.msi` → `Spinnaker_Drivers_x64.msi`
 
-（若顯示已安裝，選 `Repair` 或略過；詢問是否安裝驅動程式時選允許。安裝包內另有選用的說明文件、Python 範例，以及 GigE 網路相機才需要的 `GigeVisionInterface.exe`，本專案用 USB3 相機不必安裝）
+（若顯示已安裝，選 `Repair` 或略過；詢問是否安裝驅動程式時選允許。舊安裝包另有 `VCRedist_v140_x64.msi`、說明文件、Python 範例和 GigE 網路相機用的 `GigeVisionInterface.exe`，本專案用 USB3 相機都不必安裝；VC++ 執行階段通常已隨 Build Tools 裝好）
 
-b. **重新啟動 Windows**
+b. **重新啟動 Windows**。之後匯入 PySpin 仍出現 `DLL load failed` 時，再安裝 [Microsoft Visual C++ 可轉散發套件](https://aka.ms/vs/17/release/vc_redist.x64.exe)。
 
 c. 安裝 Python 版 SDK：
 
@@ -126,7 +163,7 @@ conda activate Pitcher
 python Src/UI_Control/main.py
 ```
 
-也可以直接雙擊專案根目錄的 `start.bat`，它會自動啟動 Pitcher 環境並切換到正確目錄。`start.bat`、`start_calibrate.bat`、`start_flir_preview.bat` 雙擊後黑色命令視窗只閃一下就隱藏；程式輸出寫到 `Db\Logs\<bat 名稱>.log`（每次啟動覆蓋），程式無法啟動或異常結束時會跳出訊息視窗，告知 log 位置。
+也可以直接雙擊專案根目錄的 `start.bat`，它會自動啟動 Pitcher 環境並切換到正確目錄；環境還沒裝或套件清單有變時，會先自動安裝（見〈安裝〉）。`start.bat`、`start_calibrate.bat`、`start_flir_preview.bat` 不需要安裝時，雙擊後黑色命令視窗只閃一下就隱藏；程式輸出寫到 `Db\Logs\<bat 名稱>.log`（每次啟動覆蓋），程式無法啟動或異常結束時會跳出訊息視窗，告知 log 位置。
 
 | 分頁 | 用途 |
 |---|---|
@@ -137,11 +174,23 @@ python Src/UI_Control/main.py
 
 雙相機錄影需接 **GPIO 同步線**（正面相機為 primary），且兩台相機需接在**不同的 USB 控制器**上（單台 179 FPS 約佔 3 Gbps）。
 
+### 場地與選手
+
+錄影前在 2D 分頁上方選**場地**（成大牛棚、台鋼牛棚、高雄長庚、實驗室）。場地決定錄影存放的資料夾，也決定使用哪一組相機配置與校正。
+
+再選**選手**。按「名冊」可以新增、編輯選手：
+
+- 輸入中文姓名後，英文名字會依台灣護照拼法自動帶入，例如 林子偉 → `Lin Tzu-Wei`，也可以自己修改。
+- 英文名字去掉空白與連字號後，就是錄影資料夾名稱，例如 `LinTzuWei`。
+- 選手已經有錄影後，資料夾名稱就固定不變，避免同一人的錄影分到兩個資料夾。
+
+沒有登記的選手可以在選手欄右邊直接輸入英文名字；留空則存到 `UnNamed`。舊資料中不知道是誰投的錄影也都放在 `UnNamed`、`UnNamed01`……，回放時在選手選單選「舊資料」即可列出。
+
 ## 相機校正
 
 第一次到場請依 [CALIBRATION.md 第 9 節〈實際校正操作單〉](docs/CALIBRATION.md) 執行：列出內參、各種外參方法、道具、照片數、左右投相機設定，以及最後場地原點／坐標軸與實尺驗證。棋盤格新預設為 **8 × 7 內角點、每格 100 × 100 mm**；木框可先用多張照片校正兩面實際角度，再做外參。
 
-新架設或移動相機後需要重新校正，結果自動存到 `Db\Calibration\`，錄影時會把當下的校正值一起存進該筆錄影資料夾。
+新架設或移動相機後需要重新校正。每個場地的校正分開存，結果自動存到 `Db\Calibration\<場地代碼>\`。校正中心上方可選場地、日期與正面／側面相機序號，與主程式選的場地互不影響。錄影時會把當下的校正值一起存進該筆錄影資料夾。
 
 雙擊專案根目錄的 **`start_calibrate.bat`** 開啟「校正中心」，所有校正方法都在這個視窗裡點選：
 
@@ -156,9 +205,9 @@ python Src/UI_Control/main.py
 **用 RoMa 做外參**（第一次使用前需安裝 `Roma` 環境，見 [docs/CALIBRATION.md 第 8 節](docs/CALIBRATION.md)）：
 
 1. 校正中心選「即時拍攝棋盤格」→「開啟」，勾選「只做內參」，完成兩台內參。
-2. 校正中心選「RoMa」，按「加入錄影資料夾…」選當天的錄影（例如 `Db\Record\<日期>_Pitcher01`），勾選「存成目前的外參」，按「開始計算」。
+2. 校正中心選「RoMa」，按「加入錄影資料夾…」選當天的錄影（例如 `Db\Record\NCKU_Bullpen\<日期>\LinTzuWei`），勾選「存成目前的外參」，按「開始計算」。
 
-**木框 PnP、雙棒八球**：需要先有兩台內參。結果分別存到 `Db\Calibration\wood_frame\stereo.json`、`Db\Calibration\two_rods\stereo.json`，使用時在主程式「3D」分頁的校正方式選「PnP」或「8Points」，按「選擇校正檔」選這個檔案再「套用設定」。這兩種方法尚未用實體相機驗證。
+**木框 PnP、雙棒八球**：需要先有兩台內參。結果分別存到 `Db\Calibration\<場地代碼>\wood_frame\<日期>_CF<序號>_CS<序號>\stereo.json` 與 `two_rods\` 底下的同名資料夾，使用時在主程式「3D」分頁的校正方式選「PnP」或「8Points」，按「選擇校正檔」選這個檔案再「套用設定」。這兩種方法尚未用實體相機驗證。
 
 各方法的操作細節、舊的分步工具，見 [docs/CALIBRATION.md](docs/CALIBRATION.md)。
 
@@ -167,18 +216,26 @@ python Src/UI_Control/main.py
 ```
 Db\                      ← 不在 git 裡
 ├─ pretrain\             模型權重
-├─ Calibration\          相機校正結果
-│   ├─ sessions\         每次校正的照片與紀錄（<日期_時分秒>_<方法>_SN<正面>_SN<側面>）
-│   └─ photos\           「2D 相機」分頁拍的照片（<日期_時分>\cf、cs）
+├─ Players\players.json  選手名冊（中文姓名、英文名字、資料夾名稱、投球手別、場地）
+├─ Calibration\          相機校正結果，每個場地一個資料夾
+│   └─ <場地代碼>\        NCKU_Bullpen、TSG_Bullpen、KCGH、Lab
+│       ├─ Intrinsics\Intrinsic_<日期>\              內參（每天一個資料夾）
+│       ├─ chessboard|wood_frame|two_rods\<日期>_CF<序號>_CS<序號>\   外參
+│       ├─ pitch_camera_profiles.json               左右投的正面／側面相機序號
+│       ├─ sessions\     每次校正的照片與紀錄（<日期_時分秒>_<方法>_SN<正面>_SN<側面>）
+│       └─ photos\       「2D 相機」分頁拍的照片（<日期_時分>\cf、cs）
 ├─ Record\               投球錄影與分析結果（只放投球）
-│   └─ <日期>_Pitcher<編號>\<時間>_P<球數>\
-│       ├─ CF_*.mp4 / CS_*.mp4        正面／側面原始影片
+│   └─ <場地代碼>\<日期>\<選手資料夾>\<日期_時分>_P<球號>\     選手資料夾例：LinTzuWei、UnNamed01
+│       ├─ CF_<日期_時分>_<選手資料夾>_P<球號>.mp4 / CS_….mp4   正面／側面原始影片
 │       ├─ CF_*.json / CS_*.json      骨架偵測結果
 │       ├─ *_BRandRapsodo.json        球離手與 Rapsodo 資料
-│       └─ calibration.json           錄影當下的校正值
+│       ├─ recording_context.json     錄影當下的選手、場地、相機序號
+│       └─ calibration*.json          錄影當下的校正值（有哪種校正就存哪種）
 ├─ ManualRecord\         「2D 相機」分頁手動錄影（<日期_時分>\CF_*.mp4、CS_*.mp4）
 └─ Rapsodo\              Rapsodo 平板擷取與 OCR 輸出
-environment\             環境版本鎖定檔
+install.bat              安裝 Pitcher 環境；start*.bat 啟動時會自動呼叫（見〈安裝〉）
+start*.bat               雙擊啟動主程式、校正中心、FLIR 預覽
+environment\             環境版本鎖定檔；install_state.txt 記錄上次安裝（不進 git）
 Src\UI_Control\          主程式視窗
 Src\calibration\         校正工具（校正中心、木框、雙棒；chessboard_cross：棋盤格；roma：RoMa 外參）
 docs\                    開發文件

@@ -12,7 +12,9 @@ import numpy as np
 import sys
 import cv2
 import os
-from Src.paths import CALIB_PHOTO_DIR, MANUAL_RECORD_DIR
+from pathlib import Path
+from Src.paths import MANUAL_RECORD_DIR
+from Src.calibration import calib_store
 from Src.UI_Control.forms.camera_ui import Ui_camera_ui
 from datetime import datetime
 from Src.cameras.video_control import Camera
@@ -30,39 +32,28 @@ class PoseCameraTabControl(QWidget):
         self.bindUI()
 
     def configure_settings(self, pitch_tab, sources):
-        """Keep the live camera controls and 2D preferences in one place."""
+        """Keep the live camera controls in one place."""
         self.pitch_tab = pitch_tab
         self._sharing_pitch_preview = False
         self.ui.settingGroupBox.setTitle("相機與 2D 設定")
         self.ui.settingGroupBox.setMinimumSize(440, 0)
         self.ui.settingGroupBox.setMaximumWidth(480)
         self.ui.displayGroupbox.hide()  # This preview tab has no pose estimator.
+        # The form's "(0, 0) - " placeholder never showed anything useful; the label
+        # only appears while this tab mirrors the 2D tab's cameras.
+        self.ui.ResolutionLabel.clear()
+        self.ui.ResolutionLabel.hide()
         self.ui.CameraSettingGroupBox.setTitle("相機預覽／拍照")
         for view in (self.ui.FrameView, self.ui.FrameView_2):
             view.setMinimumSize(280, 240)
         self.ui.horizontalLayout_2.setStretch(0, 1)
         self.ui.horizontalLayout_2.setStretch(1, 1)
 
-        # Move the actual controls so the analysis tab keeps its existing signal
-        # bindings and reads the same values during playback and recording.
-        preferences = QGroupBox("2D 回放與錄影")
-        form = QFormLayout(preferences)
-        for label, control in (("回放速率", pitch_tab.ui.slowMotionInput),
-                               ("回放後等待（秒）", pitch_tab.ui.comboBox),
-                               ("錄影幀率", pitch_tab.recordRateCombo)):
-            form.addRow(label, control)
-        pitch_tab.ui.slowMotionInput.setToolTip("調整「2D」分頁的影片回放速度。")
-        pitch_tab.ui.comboBox.setToolTip("原「更新速率」：回放結束後，等待幾秒再返回即時畫面。")
-        pitch_tab.recordRateCombo.setToolTip("套用到「2D」分頁的投球錄影。")
-        for label in (pitch_tab.ui.label, pitch_tab.ui.label_5,
-                      pitch_tab.ui.label_6, pitch_tab.recordRateLabel):
-            label.hide()
-
+        # 2D playback speed lives beside the replay list on the 2D tab.
         hardware = QGroupBox("曝光、調色與鏡頭")
         self.settings_panel = CameraSettingsPanel(sources, hardware)
         QVBoxLayout(hardware).addWidget(self.settings_panel)
-        self.ui.verticalLayout_7.insertWidget(1, preferences)
-        self.ui.verticalLayout_7.insertWidget(2, hardware)
+        self.ui.verticalLayout_7.insertWidget(1, hardware)
 
         # The controls remain usable on laptops without forcing a tall window.
         self.ui.horizontalLayout_4.removeWidget(self.ui.settingGroupBox)
@@ -92,10 +83,12 @@ class PoseCameraTabControl(QWidget):
                 if scene is not None and scene.items():
                     view.fitInView(scene.sceneRect(), Qt.KeepAspectRatio)
             self.ui.ResolutionLabel.setText("目前顯示「2D」使用中的相機；可直接在右側調整設定。")
+            self.ui.ResolutionLabel.show()
         elif self._sharing_pitch_preview:
             self.ui.FrameView.setScene(self.camera_scene)
             self.ui.FrameView_2.setScene(self.camera_scene_2)
-            self.ui.ResolutionLabel.setText("請開啟相機以預覽畫面。")
+            self.ui.ResolutionLabel.clear()
+            self.ui.ResolutionLabel.hide()
         self._sharing_pitch_preview = shared
 
     def initVar(self):
@@ -161,9 +154,9 @@ class PoseCameraTabControl(QWidget):
 
     def analyzeFrame(self):
         """Analyze and process each frame from the camera."""
-        if not self.camera.frame_buffer.empty() and not self.camera.frame_buffer_2.empty():
-            frame = self.camera.frame_buffer.get().copy()
-            frame_2 = self.camera.frame_buffer_2.get().copy()
+        latest = self.camera.take_latest_frames()
+        if latest is not None:
+            frame, frame_2 = latest[0].copy(), latest[1].copy()
             self.last_frame_cf = frame.copy()
             self.last_frame_cs = frame_2.copy()
             # _, _, fps = self.pose_estimater.detectKpt(frame, is_video=False)
@@ -177,7 +170,8 @@ class PoseCameraTabControl(QWidget):
             return
 
         if self.photo_dir is None:
-            self.photo_dir = CALIB_PHOTO_DIR / datetime.now().strftime("%Y%m%d_%H%M")
+            # Photos belong to the current venue's calibration: Calibration/<場地>/photos/<日期_時分>/
+            self.photo_dir = Path(calib_store.CALIB_DIR) / "photos" / datetime.now().strftime("%Y%m%d_%H%M")
         output_dir = str(self.photo_dir)
         cf_dir = os.path.join(output_dir, 'cf')
         cs_dir = os.path.join(output_dir, 'cs')

@@ -161,6 +161,7 @@ cython_debug/
 #  option (not recommended) you can uncomment the following to ignore the entire idea folder.
 #.idea/
 Db
+Db_old
 Src/mmpose_main/work_dirs
 Src/mmpose_main/data
 
@@ -183,3 +184,9 @@ local/
 Src/UI_Control/forms/main_window_ui.py
 Src/UI_Control/forms/video_ui_2_ui.py
 Src/UI_Control/forms/video_ui_compare_ui.py
+
+# docs: only Markdown goes into the repo; slides, images and other files stay local
+docs/**
+!docs/**/
+!docs/**/*.md
+environment/install_state.txt

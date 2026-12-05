@@ -16,7 +16,9 @@ class ProjectLayoutTests(unittest.TestCase):
         from Src.calibration import calib_store
         from Src.calibration.chessboard_cross import chessboard_metric
         self.assertEqual(DB_DIR, ROOT / 'Db')
-        self.assertEqual(Path(calib_store.CALIB_DIR), DB_DIR / 'Calibration')
+        self.assertEqual(Path(calib_store.CALIB_ROOT), DB_DIR / 'Calibration')
+        # Calibration lives in the remembered venue's folder (or the shared one when none is remembered).
+        self.assertIn(Path(calib_store.CALIB_DIR).parent, (DB_DIR, DB_DIR / 'Calibration'))
         self.assertEqual(chessboard_metric.DEFAULT_CALIBRATION, DB_DIR / 'Calibration/chessboard')
         for name in ('GH3_camera_config.yaml', 'GH3_camera_config_2.yaml'):
             self.assertTrue((CAMERA_CONFIG_DIR / name).is_file())
@@ -48,6 +50,7 @@ class ProjectLayoutTests(unittest.TestCase):
             ['Src/tools/measure_stride_pnp.py', '--help'],
             ['Src/tools/measure_stride_8point.py', '--help'],
             ['Src/tools/extract_frame.py', '--help'],
+            ['Src/tools/fetch_install_package.py', '--help'],
             ['Src/UI_Control/main_metric.py', '--help'],
             ['Src/calibration/calibrate_wood_frame.py', '--help'],
             ['Src/calibration/calibrate_two_rods.py', '--help'],
